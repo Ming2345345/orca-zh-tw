@@ -3,6 +3,19 @@
     "source": "global",
     "reason": "GCP 位置欄位的預留位置，提示使用者可照填的有效值。"
   },
+  "auth.callback.htmlLang": {
+    "source": "en",
+    "target": "zh-TW",
+    "reason": "登入回呼網頁的 HTML lang 屬性，必須是語言代碼，不能翻成中文。"
+  },
+  "auto.components.right.sidebar.index.vault": {
+    "source": "AI Vault",
+    "reason": "功能名稱，與其他介面中的「AI Vault」一致。"
+  },
+  "auto.components.settings.AccountsPane.37b4b4a3f7": {
+    "source": "__Host-console_session=…",
+    "reason": "Cookie 名稱的輸入範例，必須照原文填寫。"
+  },
   "auto.components.settings.AccountsPane.3c92b0d31c": {
     "source": "general",
     "reason": "MiniMax 用量模型欄位的預留位置，提示使用者可照填的模型名稱。"
@@ -11,6 +24,14 @@
     "source": "App rail",
     "reason": "實驗性功能的顯示名稱，沿用 Orca 文件與介面提示中的名稱。"
   },
+  "auto.components.settings.appearance.search.mistral": {
+    "source": "mistral",
+    "reason": "產品名稱（Mistral Vibe）的設定搜尋詞。"
+  },
+  "auto.components.settings.appearance.search.vibe": {
+    "source": "vibe",
+    "reason": "產品名稱（Mistral Vibe）的設定搜尋詞。"
+  },
   "auto.components.settings.experimental.search.appRail.title": {
     "source": "App rail",
     "reason": "實驗性功能的設定搜尋名稱，與功能顯示名稱一致。"
@@ -18,6 +39,10 @@
   "auto.components.settings.mobile.pane.search.d0c89bc4a9": {
     "source": "overlay",
     "reason": "行動版網路設定搜尋詞，指覆蓋網路（overlay network）。"
+  },
+  "auto.components.settings.terminal.history.search.ctrlR": {
+    "source": "Ctrl+R",
+    "reason": "按鍵組合，保留鍵盤標示。"
   },
   "bots.chats.home": {
     "source": "Home Chat",
@@ -34,6 +59,14 @@
   "settings.bots.soul": {
     "source": "Soul",
     "reason": "Bot 設定中的專名，對應 SOUL.md。"
+  },
+  "settings.editorKeybindings.vim": {
+    "source": "Vim",
+    "reason": "編輯器產品名稱，保留原文。"
+  },
+  "settings.experimental.bunAotRuntime.kw.bun": {
+    "source": "bun",
+    "reason": "Bun 執行環境的專有名稱，用於設定搜尋詞。"
   },
   "settings.project.connectors.awsTitle": {
     "source": "AWS Secrets Manager",

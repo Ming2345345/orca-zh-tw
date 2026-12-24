@@ -4,6 +4,11 @@
     "target": "複製驗證碼",
     "reason": "登入驗證流程的複製驗證碼按鈕，不同於程式碼區塊的「複製程式碼」。"
   },
+  "agentCliUpdate.newBadge": {
+    "source": "New",
+    "target": "新功能",
+    "reason": "CLI 自動更新卡片的新功能徽章，不同於「新增」動作按鈕。"
+  },
   "auto.components.GitHubItemDialog.dc1ca081a8": {
     "source": "Open",
     "target": "開啟中",
@@ -23,6 +28,11 @@
     "source": "Next",
     "target": "下一頁",
     "reason": "分頁控制器的下一頁按鈕，不同於導覽的「下一步」。"
+  },
+  "auto.components.TaskPage.issueStateDuplicate": {
+    "source": "Duplicate",
+    "target": "重複",
+    "reason": "GitHub Issue 以「重複」為由關閉的狀態，不同於「建立副本」動作。"
   },
   "auto.components.artifacts.ArtifactListFilterMenu.anyExpiry": {
     "source": "Any",
@@ -118,6 +128,16 @@
     "source": "Blocked",
     "target": "已阻擋",
     "reason": "GitLab MR 合併條件被阻擋的狀態，不同於 agent 或更新的「受阻」。"
+  },
+  "auto.components.settings.BrowserLinkPlacementSetting.tab": {
+    "source": "Tab",
+    "target": "分頁",
+    "reason": "連結開啟方式的「分頁」選項，不同於鍵盤按鍵「Tab」。"
+  },
+  "auto.components.settings.PluginDetailInfo.previous": {
+    "source": "Previous",
+    "target": "先前版本",
+    "reason": "plugin 詳細資料中可復原的先前版本號，不同於分頁控制的「上一頁」。"
   },
   "auto.components.settings.agents.search.ff8de8a2ad": {
     "source": "display",
@@ -269,6 +289,11 @@
     "target": "中斷串接",
     "reason": "依術語表規則 #13，Discord 外部整合服務使用「中斷串接」，網路連線才用「中斷連線」。"
   },
+  "bots.followUpsChangeDialog.queueTag": {
+    "source": "Previous",
+    "target": "先前設定",
+    "reason": "bot 後續訊息行為改版前的設定標籤，不同於分頁控制的「上一頁」。"
+  },
   "bots.github.account.reconnect": {
     "source": "Reconnect",
     "target": "重新串接",
@@ -278,6 +303,11 @@
     "source": "Disconnect",
     "target": "中斷串接",
     "reason": "依術語表規則 #13，Google 外部整合服務使用「中斷串接」，網路連線才用「中斷連線」。"
+  },
+  "bots.lark.whoCanAsk.groupTag": {
+    "source": "Group",
+    "target": "群組",
+    "reason": "Lark／Feishu 聊天群組的成員標籤，不同於清單的「分組」。"
   },
   "bots.linear.account.reconnect": {
     "source": "Reconnect",
@@ -349,6 +379,11 @@
     "target": "已串接",
     "reason": "依術語表規則 #13，外部服務串接使用「已串接」，網路連線才用「已連線」。"
   },
+  "components.native-chat.memoryUpdated.summarySeparator": {
+    "source": ", ",
+    "target": "、",
+    "reason": "中文摘要清單（例如「已新增 1 個、已移除 2 個」）的分隔符，不同於英文清單的「, 」。"
+  },
   "components.native-chat.newRowsMarker": {
     "source": "New",
     "target": "新",
@@ -359,6 +394,11 @@
     "target": "計畫",
     "reason": "Agent 的計畫模式名稱，不同於訂閱計費「方案」。"
   },
+  "components.native-chat.piGoal.status.active": {
+    "source": "active",
+    "target": "進行中",
+    "reason": "Pi 目標的進行狀態（與「已暫停」「已達成」並列），不同於帳號的「使用中」。"
+  },
   "components.native-chat.queuedMessages.moreRows": {
     "source": "+{{value0}} more",
     "target": "+{{value0}} 則",
@@ -368,6 +408,11 @@
     "source": "Read",
     "target": "已讀取",
     "reason": "工具執行列的過去式狀態（與「已執行」並列），不同於收件匣的「已讀」。"
+  },
+  "components.settings.nativeChat.backgroundCompactionSearchCompact": {
+    "source": "compact",
+    "target": "壓縮",
+    "reason": "背景壓縮（context compaction）的設定搜尋詞，不同於版面密度「緊湊」。"
   },
   "components.settings.voice.cleanup.title": {
     "source": "Cleanup",
@@ -383,6 +428,11 @@
     "source": "New",
     "target": "新功能",
     "reason": "功能提示卡片的新功能標示，不同於「新增」動作按鈕。"
+  },
+  "pullRequestTab.openAction": {
+    "source": "Open pull request",
+    "target": "開啟 PR",
+    "reason": "快速動作「開啟 PR」，不同於狀態說明的「開啟中的 PR」。"
   },
   "resourceManager.memory": {
     "source": "Memory",
@@ -458,6 +508,11 @@
     "source": "Connection failed",
     "target": "串接失敗",
     "reason": "依術語表規則 #13，Linear 外部整合服務使用「串接失敗」，網路連線才用「連線失敗」。"
+  },
+  "threads.open": {
+    "source": "Open",
+    "target": "開啟中",
+    "reason": "討論串的狀態（相對於「已關閉」），不同於「開啟」動作按鈕。"
   },
   "wslMove.orchestrator.move": {
     "source": "Move",
