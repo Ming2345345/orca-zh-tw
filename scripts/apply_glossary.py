@@ -85,7 +85,6 @@ OVERRIDES = {
     # 5. LLM 的 context → 上下文
     "auto.components.NativeChatResumeOnRestartModal.updateBody": "當 Orca 安裝更新時，這些聊天正在進行中。恢復後會讓每個聊天回到中斷的位置並保留完整上下文，同時請 agent 先確認先前正在做的事再繼續。你自己的 prompt 不會重新傳送。",
     "auto.components.settings.LinearAgentSkillGuide.noteLinkedBody": "Issue 操作最好在從「任務」建立的 worktree 中進行，這樣 Issue 會保持連結並作為上下文。",
-    "auto.components.settings.TaskSourceLinearSetup.connectDescription": "新增個人 API 金鑰，讓 Orca 能夠瀏覽 Issue，並帶著 Issue 上下文開啟工作區。",
     # 11. 設定頁的 Mobile 分頁 → 行動版
     "auto.hooks.useSettingsNavigationMetadata.1cd25673df": "行動版",
     "auto.components.settings.MobileSettingsPane.e7a3ae8c4e": "行動版",
@@ -100,7 +99,6 @@ OVERRIDES = {
     "auto.hooks.useSettingsNavigationMetadata.shareSkillsDescription": "透過未公開的連結分享你的技能（skill）。任何取得連結的人都能安裝。",
     "auto.components.settings.shareSkills.description": "透過未公開的連結分享你的技能（skill）。任何取得連結的人都能安裝。",
     "auto.components.settings.shareSkills.searchDescription": "透過未公開的連結分享你的技能（skill）。任何取得連結的人都能安裝。",
-    "auto.components.settings.orcaAccount.skillsDescription": "透過未公開的連結分享一項技能（skill）或一整套技能，並安裝到你使用的任何電腦上。",
     "auto.components.skills.SkillsPage.emptyCopy": "已掃描的技能（skill）資料夾是空的。請安裝分享的技能組合，或新增技能後重新整理。",
     "auto.components.settings.linear.agent.skill.install.cta.description": "讓 agent 讀取和編輯 Linear 任務。完整引導設定（連線 + 技能（skill）+ 可見性）位於「設定」→「任務來源」。",
 }

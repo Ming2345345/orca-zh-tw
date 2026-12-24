@@ -143,9 +143,6 @@
   "auto.components.settings.TerminalPane.e0996d141a": [
     "mainland:渲染"
   ],
-  "auto.components.settings.TerminalPane.f07dfb4466": [
-    "mainland:渲染"
-  ],
   "auto.components.settings.TerminalPane.fe4acf36c6": [
     "mainland:渲染"
   ],
@@ -154,12 +151,6 @@
   ],
   "auto.components.settings.ZcodePlanAccountsSection.resetIn": [
     "mainland:重置"
-  ],
-  "auto.components.settings.terminal.search.893aa92997": [
-    "mainland:渲染"
-  ],
-  "auto.components.settings.terminal.search.8f9f953de7": [
-    "mainland:渲染"
   ],
   "auto.components.settings.terminal.search.bc7ae1f7c0": [
     "mainland:渲染"
@@ -186,9 +177,6 @@
     "mainland:重置"
   ],
   "auto.components.status.bar.UpdateStatusSegment.2201df6987": [
-    "mainland:詳情"
-  ],
-  "auto.components.status.bar.UsageRosterPanel.footerDetailAria": [
     "mainland:詳情"
   ],
   "auto.components.status.bar.UsageRosterPanel.openDetails": [
@@ -255,9 +243,6 @@
     "mainland:點擊"
   ],
   "emulator.errors.deviceHubInputBlocked": [
-    "mainland:點擊"
-  ],
-  "settings.appearance.statusBar.gitBlameToggleDescription": [
     "mainland:點擊"
   ],
   "sourceControl.remoteError.failedWithDetail.pull": [

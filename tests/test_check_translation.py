@@ -52,9 +52,20 @@ class TranslationRulesTest(unittest.TestCase):
         exemptions = checker.read_json(checker.RETAINED_ENGLISH)
         for key, entry in exemptions.items():
             with self.subTest(key=key):
-                en = {key: entry["source"], "unlisted": entry["source"]}
-                findings, _ = checker.audit(en, en, self.rules, retained_english=exemptions)
+                target = entry.get("target", entry["source"])
+                english = {key: entry["source"], "unlisted": entry["source"]}
+                chinese = {key: target, "unlisted": target}
+                findings, _ = checker.audit(english, chinese, self.rules, retained_english=exemptions)
                 self.assertEqual(findings, {("unlisted", "untranslated")})
+
+    def test_retained_target_requires_exact_source_and_target(self):
+        exemptions = checker.read_json(checker.RETAINED_ENGLISH)
+        key = "auth.callback.htmlLang"
+        self.assertFalse(checker.audit({key: "en"}, {key: "zh-TW"}, self.rules, retained_english=exemptions)[0])
+        for source, target in (("en", "en"), ("en", "zh-CN"), ("en-US", "zh-TW"), ("en", "")):
+            with self.subTest(source=source, target=target):
+                findings, _ = checker.audit({key: source}, {key: target}, self.rules, retained_english=exemptions)
+                self.assertEqual(findings, {(key, "untranslated")})
 
     def test_retained_english_does_not_influence_consistency(self):
         exemptions = checker.read_json(checker.RETAINED_ENGLISH)

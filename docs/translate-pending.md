@@ -41,6 +41,8 @@ python3 scripts/validate.py "$EN" \
 
 `check_translation.py` 使用 repo 內的兩份語言檔，逐項回報新增錯誤與爭議詞警告。新增錯誤須修正後重跑。遇到同一原文的多種譯法或疑似漏句，先對照介面語境與完整原文。若情境確實需要例外，在 PR 中交由維護者確認。
 
+逐 key 例外有兩份清單，都要寫理由：保留原文的條目列在 `scripts/translation-retained-english.json`（譯文既非中文也不同於原文時，例如 HTML 語言代碼，另以 `target` 指定）；同一原文因語境不同而譯法不同的條目列在 `scripts/translation-consistency-exemptions.json`。原文或譯文一變動，例外就失效。
+
 既有問題登記在 `scripts/translation-baseline.json`。檢查器回報基準項目已無問題時，刪除該 key 底下對應的規則 ID。若該 key 已無規則 ID，移除整個 key。與 `origin/main` 比對時，基準只能縮小。警告保留原譯，附上 key 與原文供維護者判斷。規則與修法集中在 `scripts/translation-rules.json`。
 
 交付報告應記錄批次路徑、完成與未完成條目數、檢查結果，並在最後列出「待確認」（沒有則寫「無」）。全包檢查若發現其他批次的既有問題，記錄 key 及規則並回報，不要擅自擴大修改範圍。

@@ -186,8 +186,10 @@ def audit(english, chinese, rules, *, retained_english=None, consistency_exempti
             findings.update((key, rule["id"]) for rule in missing if en.strip())
             continue
         zh = chinese[key]
-        # 只有核准的條目沿用完全相同的原文時，才略過這兩項檢查。
-        retains_english = en == zh and en == retained_english.get(key, {}).get("source")
+        # 只有核准的條目原文與譯文都完全相符時，才略過這兩項檢查。
+        # 譯文預設等於原文；語言代碼這類不是中文也不同於原文的值，以 target 指定。
+        retained = retained_english.get(key, {})
+        retains_english = en == retained.get("source") and zh == retained.get("target", en)
         exemption = consistency_exemptions.get(key, {})
         exempt_from_consistency = en == exemption.get("source") and zh == exemption.get("target")
         source, target = visible(en), visible(zh)
