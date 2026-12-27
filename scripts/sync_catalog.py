@@ -69,11 +69,12 @@ def translation_memory(pack, baseline, exempt):
 def same_context(key, en, sources, current):
     """短字串常因語境而譯法不同（Previous：上一頁／先前版本），要有額外證據才沿用。
 
-    超過三個單字的句子、來源 key 已從新版消失（搬家），或 key 尾段相同，任一成立即可。
+    超過三個單字的句子可以直接沿用。短字串要確定是搬家：來源 key 已從新版消失，
+    而且最後兩段（元件與名稱）都相同；只有其中一項不算。
     """
-    leaf = key.rpartition(".")[2]
-    return (len(en.split()) > 3 or any(source not in current for source in sources)
-            or any(source.rpartition(".")[2] == leaf for source in sources))
+    tail = key.split(".")[-2:]
+    return len(en.split()) > 3 or any(
+        source not in current and source.split(".")[-2:] == tail for source in sources)
 
 
 def reuse_checker():
@@ -160,6 +161,17 @@ def run(args):
     inputs = list(args.inputs)
     if REUSED.is_file() and REUSED.resolve() not in {Path(name).resolve() for name in inputs}:
         inputs.insert(0, str(REUSED))
+    pruned = set()
+    protected_pruned = set()
+    if args.prune:
+        # 先清除再套用：old.save → old.save.label 這類改名，舊 key 留著會擋住新路徑。
+        keys = set(flatten(pack_tree)) | set(flatten(baseline_tree))
+        protected_pruned = {key for key in keys if is_protected(key, exempt)}
+        pruned = {key for key in keys
+                  if key not in en and not is_protected(key, exempt)}
+        for key in pruned | protected_pruned:
+            remove(pack_tree, key)
+            remove(baseline_tree, key)
     for filename in inputs:
         document = read_json(filename)
         for entry in document["entries"]:
@@ -192,16 +204,6 @@ def run(args):
             if reason:
                 skipped += 1
                 print(f"略過 {key}：{reason}")
-    pruned = set()
-    protected_pruned = set()
-    if args.prune:
-        keys = set(flatten(pack_tree)) | set(flatten(baseline_tree))
-        protected_pruned = {key for key in keys if is_protected(key, exempt)}
-        pruned = {key for key in keys
-                  if key not in en and not is_protected(key, exempt)}
-        for key in pruned | protected_pruned:
-            remove(pack_tree, key)
-            remove(baseline_tree, key)
     if pack_tree != original_pack:
         write_json(PACK, pack_tree)
     if baseline_tree != original_baseline:

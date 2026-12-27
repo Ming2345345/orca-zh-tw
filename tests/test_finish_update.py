@@ -16,8 +16,21 @@ ROOT = Path(__file__).resolve().parents[1]
 FAKE_GH = r"""#!/bin/bash
 echo "$*" >> "$FAKE_LOG/gh.args"
 case "$1 $2" in
-  "pr list") cat "$FAKE_LOG/prs.json" ;;
+  "pr list")
+    case "$*" in
+      *"--head "*) if [ -f "$FAKE_LOG/created" ]; then
+          echo '[{"number":99,"url":"https://github.com/Ming2345345/orca-zh-tw/pull/99","state":"OPEN","isCrossRepository":false}]'
+        else echo '[]'; fi ;;
+      *) if [ -f "$FAKE_LOG/created" ] && [ -f "$FAKE_LOG/race.json" ]; then cat "$FAKE_LOG/race.json"
+        else cat "$FAKE_LOG/prs.json"; fi ;;
+    esac ;;
+  "pr view")
+    if [ -f "$FAKE_LOG/comment.body" ]; then jq -Rsc '{comments: [{body: .}]}' "$FAKE_LOG/comment.body"
+    else echo '{"comments":[]}'; fi ;;
+  "pr close") ;;
   "pr create"|"pr comment")
+    if [ "$2" = comment ] && [ -f "$FAKE_LOG/fail-comment" ]; then echo "HTTP 502" >&2; exit 1; fi
+    [ "$2" = create ] && touch "$FAKE_LOG/created"
     all=("$@")
     for ((i = 0; i < ${#all[@]}; i++)); do
       [ "${all[i]}" = "--body-file" ] && cat "${all[i+1]}" >> "$FAKE_LOG/$2.body"
@@ -46,7 +59,7 @@ class UpdateFlowTests(unittest.TestCase):
         self.env = {
             "PATH": f"{bin_dir}:/usr/bin:/bin:/usr/sbin:/sbin", "HOME": str(self.root), "LANG": "zh_TW.UTF-8",
             "FAKE_LOG": str(self.log), "ORCA_APP": str(self.app), "ORCA_SRC": str(self.root / "src"),
-            "ORCA_ZH_TW_REPO": str(self.root / "work"),
+            "ORCA_ZH_TW_REPO": str(self.root / "work"), "ORCA_ZH_TW_PUSH_URL": str(self.root / "origin.git"),
             "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
         }
@@ -106,23 +119,98 @@ class UpdateFlowTests(unittest.TestCase):
         branch = git("branch", "--show-current", cwd=self.work).strip()
         return git("show", f"{branch}:{path}", cwd=self.origin)
 
+    def ready(self):
+        self.build({"new": {"open": "Open file"}})
+        self.assertEqual(self.start()[0], 0)
+        self.fill("開啟檔案")
+
+    def test_push_refspec_config_and_staged_files_stay_out(self):
+        self.ready()
+        branch = git("branch", "--show-current", cwd=self.work).strip()
+        main = git("rev-parse", "main", cwd=self.origin)
+        git("config", "remote.origin.push", f"refs/heads/{branch}:refs/heads/main", cwd=self.work)
+        (self.work / "stray.txt").write_text("secret\n")
+        git("add", "stray.txt", cwd=self.work)
+        code, out = self.finish()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(git("rev-parse", "main", cwd=self.origin), main)
+        self.assertNotIn("stray.txt", git("ls-tree", "-r", "--name-only", branch, cwd=self.origin))
+        self.assertIn("A  stray.txt", git("status", "--porcelain", cwd=self.work))
+
+    def test_unrelated_commit_on_branch_blocks_publish(self):
+        self.ready()
+        (self.work / "stray.txt").write_text("x\n")
+        commit_all(self.work, "stray")
+        code, out = self.finish()
+        self.assertEqual(code, 2, out)
+        self.assertIn("stray.txt", out)
+        self.assertNotIn("pr create", self.gh_args())
+
+    def test_wrong_push_destination_blocks_publish(self):
+        self.ready()
+        other = self.root / "other.git"
+        git("init", "-q", "--bare", str(other))
+        git("config", "remote.origin.pushurl", str(other), cwd=self.work)
+        code, out = self.finish()
+        self.assertEqual(code, 2, out)
+        self.assertIn("push 目的地", out)
+        self.assertEqual(git("branch", "--list", cwd=other), "")
+
+    def test_input_snapshot_ignores_shared_source_changes(self):
+        self.build({"new": {"open": "Open file"}})
+        head = git("rev-parse", "HEAD", cwd=self.root / "src")
+        self.assertEqual(self.start()[0], 0)
+        en = self.root / "src" / "src" / "renderer" / "src" / "i18n" / "locales" / "en.json"
+        en.write_text('{"other": "Different version"}')
+        self.fill("開啟檔案")
+        code, out = self.finish()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.loads(self.pushed("locales/en-baseline.json")), {"new": {"open": "Open file"}})
+        self.assertEqual(git("rev-parse", "HEAD", cwd=self.root / "src"), head)
+
+    def test_later_duplicate_pr_closes_itself(self):
+        self.ready()
+        (self.log / "race.json").write_text(json.dumps([
+            {"number": n, "headRefName": "auto/orca-v9", "baseRefName": "main", "isCrossRepository": False}
+            for n in (98, 99)]))
+        code, out = self.finish()
+        self.assertEqual(code, 3, out)
+        self.assertIn("pr close", self.gh_args())
+
+    def test_failed_comment_is_completed_on_rerun(self):
+        self.ready()
+        (self.work / "pending" / "reused.json").write_text(json.dumps({"entries": [
+            {"key": "new.open", "en": "Open file", "zh": "開啟檔案", "reused_from": ["x"]}] * 1500}))
+        (self.log / "fail-comment").touch()
+        code, out = self.finish()
+        self.assertEqual(code, 2, out)
+        (self.log / "fail-comment").unlink()
+        code, out = self.finish()
+        self.assertEqual(code, 0, out)
+        self.assertIn("orca-sync-reused 1/", (self.log / "comment.body").read_text())
+        self.assertEqual(self.gh_args().count("pr create"), 1)
+        self.assertFalse((self.work / "pending" / "reused.json").exists())
+        posted = self.gh_args().count("pr comment")
+        self.assertEqual(self.finish()[0], 0)
+        self.assertEqual(self.gh_args().count("pr comment"), posted)
+
     def test_all_reused_publishes_without_ai(self):
-        self.build({"new": {"save": "Save"}})
+        self.build({"moved": {"old": {"save": "Save"}}})
         code, out = self.start()
         self.assertEqual(code, 0, out)
         self.assertIn("沒有條目需要 AI 翻譯", out)
-        self.assertEqual(json.loads(self.pushed("locales/zh-TW.json")), {"new": {"save": "儲存"}})
+        self.assertEqual(json.loads(self.pushed("locales/zh-TW.json")), {"moved": {"old": {"save": "儲存"}}})
         self.assertEqual(self.pushed("locales/orca-version.txt").strip(), INSTALLED)
         self.assertIn('"1.3.0"', self.pushed("orca-plugin.json"))
         self.assertNotIn("--draft", self.gh_args())
         body = (self.log / "create.body").read_text()
-        self.assertIn("` new.save `：` Save ` → ` 儲存 `", body)
+        self.assertIn("` moved.old.save `：` Save ` → ` 儲存 `", body)
         self.assertIn("| 清除孤兒與保護文案 | 1 |", body)
         self.assertIn("沒有使用 AI", body)
         self.assertNotIn("Claude Code", body)
 
     def test_translated_batch_publishes(self):
-        self.build({"new": {"save": "Save", "open": "Open file"}})
+        self.build({"moved": {"old": {"save": "Save"}}, "new": {"open": "Open file"}})
         code, out = self.start()
         self.assertEqual(code, 0, out)
         self.assertIn("finish_update.py", out)
