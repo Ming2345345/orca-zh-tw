@@ -2,6 +2,8 @@
 
 自動化的提示詞存在 Orca 內部，這份是版本控管用的副本。修改後請同步貼回 Orca 的自動化設定。
 
+較省 AI 用量的建議版本在 [automation-prompt-v2.md](automation-prompt-v2.md)，是否套用由維護者決定。
+
 ## 部署順序
 
 1. 合併前，先把以下指令存為 Orca 自動化的 precheck，並套用下方提示詞。指令只會執行帶有 OpenCode 版本標記的 precheck。排程為每天 03:00（Asia/Taipei），逾時 150 秒；provider 為 `antigravity`，額外參數為 `--model gemini-4-neon-medium`。
