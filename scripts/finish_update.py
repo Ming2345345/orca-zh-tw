@@ -11,9 +11,12 @@ PR 已經建立但後續步驟失敗時，重跑同一指令會依分支找回�
 結束碼：0 已開 PR（含 draft）；1 需要修正或補翻後重跑；2 查不到資訊或指令失敗；3 別的 run 已經發布。
 """
 import argparse
+import contextlib
+import fcntl
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -62,8 +65,27 @@ def out(*command):
     return result.stdout.strip()
 
 
-def sync_lib(command):
-    return out("bash", "-c", f". scripts/sync_lib.sh; {command}")
+def sync_lib(*call):
+    """呼叫 sync_lib.sh 的函式；引數走 argv，不拼進指令字串。回傳 (結束碼, stdout)。"""
+    result = subprocess.run(["bash", "-c", '. scripts/sync_lib.sh; "$@"', "sync_lib", *call],
+                            cwd=ROOT, capture_output=True, text=True)
+    return result.returncode, result.stdout.strip()
+
+
+def sync_lib_out(*call):
+    code, output = sync_lib(*call)
+    if code:
+        raise Abort(2, f"查不到發布狀態（{call[0]}）")
+    return output
+
+
+@contextlib.contextmanager
+def publish_lock():
+    """同一個 clone 的所有 worktree 一次只有一個 run 在發布；行程結束時鎖自動釋放。"""
+    common = ROOT / out("git", "rev-parse", "--git-common-dir")
+    with open(common / "orca-zh-tw-publish.lock", "w") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
 
 
 def check_push_target():
@@ -83,10 +105,11 @@ def check_push_target():
 
 
 def branch_pr(branch):
-    """這個分支在 GH_REPO 的 PR；沒有就回傳 None。"""
-    found = json.loads(out("gh", "pr", "list", "--repo", GH_REPO, "--head", branch, "--state", "all",
-                           "--json", "number,url,state,isCrossRepository"))
-    found = [pr for pr in found if not pr["isCrossRepository"]]
+    """GH_REPO 裡、同 repo 的這個分支對 main 開的 PR；沒有就回傳 None。"""
+    found = json.loads(out("gh", "pr", "list", "--repo", GH_REPO, "--head", branch, "--base", "main",
+                           "--state", "all", "--json", "number,url,state,isCrossRepository,headRefName,baseRefName"))
+    found = [pr for pr in found if not pr["isCrossRepository"]
+             and pr["headRefName"] == branch and pr["baseRefName"] == "main"]
     return max(found, key=lambda pr: pr["number"]) if found else None
 
 
@@ -97,9 +120,9 @@ def complete_pr(pr, version):
         raise Abort(3, f"這個分支的 PR 已關閉：{url}")
     if pr["state"] == "OPEN":
         # guard 與建 PR 之間別人可能也發布了：編號最小的 PR 留下，其餘自己關掉。
-        others = [int(n) for n in re.findall(r"#(\d+) ", sync_lib("open_sync_prs"))]
-        synced = sync_lib("main_version .")
-        newer = sync_lib(f"version_gt {version} {synced} && echo yes || true")
+        others = [int(n) for n in re.findall(r"#(\d+) ", sync_lib_out("open_sync_prs"))]
+        synced = sync_lib_out("main_version", ".")
+        newer = sync_lib("version_gt", version, synced)[0] == 0
         earlier = [n for n in others if n < number]
         if earlier or not newer:
             reason = f"已有較早的同步 PR #{min(earlier)}" if earlier else f"origin/main 已是 Orca {synced}"
@@ -129,6 +152,9 @@ def read_env():
     if not path.is_file():
         raise Abort(2, "找不到 pending/update.env，請先執行 ./scripts/start_update.sh")
     env = dict(line.split("=", 1) for line in path.read_text(encoding="utf-8").splitlines() if "=" in line)
+    # bash 的算術展開會執行內容裡的指令，版本字串要先驗證才能交給 sync_lib.sh。
+    if not re.fullmatch(r"[0-9]+(\.[0-9]+)*", env.get("VERSION", "")):
+        raise Abort(2, "pending/update.env 的 VERSION 格式不對")
     branch = must("git", "branch", "--show-current")
     if not branch.startswith("auto/orca-v") or branch != env.get("BRANCH"):
         raise Abort(2, f"目前分支「{branch}」不是這次的同步分支「{env.get('BRANCH')}」")
@@ -253,10 +279,12 @@ def bump_version(version):
 def finish(args):
     env = read_env()
     version, branch = env["VERSION"], env["BRANCH"]
+    rerun = "python3 scripts/finish_update.py " + ("--no-ai" if args.no_ai else f"--model {shlex.quote(args.model)}")
     existing = branch_pr(branch)
     if existing:
-        print(f"這個分支已有 PR，補完剩下的步驟：{existing['url']}")
-        complete_pr(existing, version)
+        print(f"這個分支已有 PR，補完剩下的步驟：{existing['url']}\n收尾指令（失敗時重跑）：{rerun}", flush=True)
+        with publish_lock():
+            complete_pr(existing, version)
         return
     batches = sorted(PENDING.glob("batch-*.json"))
     empty = [e["key"] for path in batches for e in read_json(path)["entries"] if not e.get("zh", "").strip()]
@@ -277,43 +305,52 @@ def finish(args):
         raise Abort(1, "檢查未通過。修正 pending/ 裡的批次（沿用的條目改 pending/reused.json）後，"
                        "再跑一次同一指令；第二次仍未通過會開 draft PR。")
 
-    code, output = sh("bash", "scripts/publish_guard.sh", version)
-    print(output)
-    if code:
-        raise Abort(3 if code == 3 else 2, "不發布。")
+    with publish_lock():
+        code, output = sh("bash", "scripts/publish_guard.sh", version)
+        print(output)
+        if code:
+            raise Abort(3 if code == 3 else 2, "不發布。")
 
-    bump_version(version)
-    old = flatten(json.loads(must("git", "show", "origin/main:locales/zh-TW.json")))
-    removed = len(old.keys() - flatten(read_json(ROOT / "locales/zh-TW.json")).keys())
-    counts = dict(new=summary["new"], changed=summary["changed"], removed=removed)
-    model = "沒有使用 AI（全部沿用或只有清理）" if args.no_ai else args.model
-    body, comments = build_body(version, counts, results, model, reused_lines())
+        bump_version(version)
+        old = flatten(json.loads(must("git", "show", "origin/main:locales/zh-TW.json")))
+        removed = len(old.keys() - flatten(read_json(ROOT / "locales/zh-TW.json")).keys())
+        counts = dict(new=summary["new"], changed=summary["changed"], removed=removed)
+        model = "沒有使用 AI（全部沿用或只有清理）" if args.no_ai else args.model
+        body, comments = build_body(version, counts, results, model, reused_lines())
 
-    check_push_target()
-    paths = [path for path in PUBLISHED_FILES if (ROOT / path).exists()]
-    must("git", "add", "--", *paths)
-    if sh("git", "diff", "--cached", "--quiet", "--", *paths)[0]:
-        message = (f"feat: 同步 Orca v{version}（新增 {counts['new']}、變更 {counts['changed']}、"
-                   f"清除孤兒 {removed}）")
-        if "claude" in model.lower():
-            message += f"\n\nCo-Authored-By: {model} <noreply@anthropic.com>"
-        # 指定路徑：事先 staged 的其他檔案不會一起提交。
-        must("git", "commit", "-q", "-m", message, "--", *paths)
-    touched = out("git", "log", "--format=", "--name-only", "--no-renames", "origin/main..HEAD").split()
-    extra = sorted(set(touched) - set(PUBLISHED_FILES))
-    if extra:
-        raise Abort(2, f"同步分支的 commit 含有同步以外的檔案：{'、'.join(extra)}。不發布。")
-    # 完整 refspec：短分支名會套用 remote.origin.push，可能被改推到 main。
-    must("git", "push", "-q", "--no-follow-tags", "-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}")
-    body_file = PENDING / "pr-body.md"
-    body_file.write_text(body, encoding="utf-8")
-    write_json(PENDING / "pr-comments.json", comments)
-    url = out("gh", "pr", "create", "--repo", GH_REPO, "--base", "main", "--head", branch,
-              "--title", f"同步 Orca v{version}", "--body-file", str(body_file),
-              *(["--draft"] if failed else [])).splitlines()[-1]
-    complete_pr(dict(number=int(url.rstrip("/").rsplit("/", 1)[1]), url=url, state="OPEN"), version)
-    names = "、".join(name for name, passed, _ in results if not passed)
-    print(f"已開 draft PR（未通過：{names}）：{url}" if failed else f"已開 PR：{url}")
+        check_push_target()
+        paths = [path for path in PUBLISHED_FILES if (ROOT / path).exists()]
+        must("git", "add", "--", *paths)
+        if sh("git", "diff", "--cached", "--quiet", "--", *paths)[0]:
+            message = (f"feat: 同步 Orca v{version}（新增 {counts['new']}、變更 {counts['changed']}、"
+                       f"清除孤兒 {removed}）")
+            if "claude" in model.lower():
+                message += f"\n\nCo-Authored-By: {model} <noreply@anthropic.com>"
+            # 指定路徑：事先 staged 的其他檔案不會一起提交。
+            must("git", "commit", "-q", "-m", message, "--", *paths)
+        # log --name-only 不列 merge commit 帶進來的檔案，所以同步分支一律不接受 merge。
+        if out("git", "rev-list", "--merges", "origin/main..HEAD"):
+            raise Abort(2, "同步分支上有 merge commit。不發布。")
+        # 逐 commit（中途加入又移除的也算）加上最終差異。
+        touched = out("git", "log", "--format=", "--name-only", "--no-renames", "origin/main..HEAD").split()
+        touched += out("git", "diff", "--name-only", "--no-renames", "origin/main...HEAD").split()
+        extra = sorted(set(touched) - set(PUBLISHED_FILES))
+        if extra:
+            raise Abort(2, f"同步分支的 commit 含有同步以外的檔案：{'、'.join(extra)}。不發布。")
+        # 完整 refspec：短分支名會套用 remote.origin.push，可能被改推到 main。
+        must("git", "push", "-q", "--no-follow-tags", "-u", "origin", f"refs/heads/{branch}:refs/heads/{branch}")
+        body_file = PENDING / "pr-body.md"
+        body_file.write_text(body, encoding="utf-8")
+        write_json(PENDING / "pr-comments.json", comments)
+        # 建立前就印：gh 回錯但 PR 其實已建立時，重跑同一指令也找得回來。
+        print(f"收尾指令（失敗時重跑）：{rerun}", flush=True)
+        url = out("gh", "pr", "create", "--repo", GH_REPO, "--base", "main", "--head", branch,
+                  "--title", f"同步 Orca v{version}", "--body-file", str(body_file),
+                  *(["--draft"] if failed else [])).splitlines()[-1]
+        print(f"PR 已建立：{url}", flush=True)
+        complete_pr(dict(number=int(url.rstrip("/").rsplit("/", 1)[1]), url=url, state="OPEN"), version)
+        names = "、".join(name for name, passed, _ in results if not passed)
+        print(f"已開 draft PR（未通過：{names}）：{url}" if failed else f"已開 PR：{url}")
 
 
 def main(argv=None):

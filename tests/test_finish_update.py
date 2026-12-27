@@ -2,6 +2,7 @@
 
 git 用暫存的本機 remote，gh 是假的；不會碰到真的 GitHub。
 """
+import fcntl
 import json
 import shutil
 import subprocess
@@ -19,7 +20,8 @@ case "$1 $2" in
   "pr list")
     case "$*" in
       *"--head "*) if [ -f "$FAKE_LOG/created" ]; then
-          echo '[{"number":99,"url":"https://github.com/Ming2345345/orca-zh-tw/pull/99","state":"OPEN","isCrossRepository":false}]'
+          jq -n --arg head "$(git branch --show-current)" '[{number:99, url:"https://github.com/Ming2345345/orca-zh-tw/pull/99", state:"OPEN", isCrossRepository:false, headRefName:$head, baseRefName:"main"}]'
+        elif [ -f "$FAKE_LOG/head.json" ]; then cat "$FAKE_LOG/head.json"
         else echo '[]'; fi ;;
       *) if [ -f "$FAKE_LOG/created" ] && [ -f "$FAKE_LOG/race.json" ]; then cat "$FAKE_LOG/race.json"
         else cat "$FAKE_LOG/prs.json"; fi ;;
@@ -30,6 +32,7 @@ case "$1 $2" in
   "pr close") ;;
   "pr create"|"pr comment")
     if [ "$2" = comment ] && [ -f "$FAKE_LOG/fail-comment" ]; then echo "HTTP 502" >&2; exit 1; fi
+    if [ "$2" = create ] && [ -f "$FAKE_LOG/fail-create" ]; then echo "HTTP 502" >&2; exit 1; fi
     [ "$2" = create ] && touch "$FAKE_LOG/created"
     all=("$@")
     for ((i = 0; i < ${#all[@]}; i++)); do
@@ -184,6 +187,8 @@ class UpdateFlowTests(unittest.TestCase):
         (self.log / "fail-comment").touch()
         code, out = self.finish()
         self.assertEqual(code, 2, out)
+        self.assertIn("PR 已建立：https://github.com/Ming2345345/orca-zh-tw/pull/99", out)
+        self.assertIn("收尾指令（失敗時重跑）：python3 scripts/finish_update.py --model claude-sonnet-5-6", out)
         (self.log / "fail-comment").unlink()
         code, out = self.finish()
         self.assertEqual(code, 0, out)
@@ -193,6 +198,63 @@ class UpdateFlowTests(unittest.TestCase):
         posted = self.gh_args().count("pr comment")
         self.assertEqual(self.finish()[0], 0)
         self.assertEqual(self.gh_args().count("pr comment"), posted)
+
+    def test_merge_commit_blocks_publish(self):
+        self.ready()
+        branch = git("branch", "--show-current", cwd=self.work).strip()
+        git("checkout", "-q", "-b", "side", cwd=self.work)
+        git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "side",
+            cwd=self.work)
+        git("checkout", "-q", branch, cwd=self.work)
+        git("-c", "user.name=t", "-c", "user.email=t@example.com", "merge", "-q", "--no-ff", "--no-commit", "side",
+            cwd=self.work)
+        (self.work / "stray.txt").write_text("only in merge\n")
+        git("add", "stray.txt", cwd=self.work)
+        git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "merge", cwd=self.work)
+        code, out = self.finish()
+        self.assertEqual(code, 2, out)
+        self.assertIn("merge commit", out)
+        self.assertEqual(git("branch", "--list", "auto/*", cwd=self.origin), "")
+        self.assertNotIn("pr create", self.gh_args())
+
+    def test_pr_against_other_base_is_not_resumed(self):
+        self.ready()
+        branch = git("branch", "--show-current", cwd=self.work).strip()
+        (self.log / "head.json").write_text(json.dumps([{
+            "number": 5, "url": "https://github.com/Ming2345345/orca-zh-tw/pull/5", "state": "OPEN",
+            "isCrossRepository": False, "headRefName": branch, "baseRefName": "dev"}]))
+        code, out = self.finish()
+        self.assertEqual(code, 0, out)
+        self.assertIn("pr create", self.gh_args())
+        self.assertIn(f"--head {branch} --base main", self.gh_args())
+
+    def test_version_in_env_is_never_evaluated(self):
+        self.ready()
+        env = self.work / "pending" / "update.env"
+        env.write_text(env.read_text().replace(f"VERSION={INSTALLED}", "VERSION=x[$(touch pwned)]"))
+        code, out = self.finish()
+        self.assertEqual(code, 2, out)
+        self.assertFalse((self.work / "pwned").exists())
+
+    def test_all_reused_comment_failure_prints_no_ai_rerun(self):
+        self.build({"moved": {"old": {"save": "Save"}}})
+        (self.log / "fail-create").touch()
+        code, out = self.start()
+        self.assertEqual(code, 2, out)
+        self.assertIn("收尾指令（失敗時重跑）：python3 scripts/finish_update.py --no-ai", out)
+
+    def test_publish_waits_for_the_lock(self):
+        self.ready()
+        with open(self.work / ".git" / "orca-zh-tw-publish.lock", "w") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            process = subprocess.Popen(["python3", "scripts/finish_update.py", "--model", "m"], cwd=self.work,
+                                       env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.addCleanup(process.kill)
+            with self.assertRaises(subprocess.TimeoutExpired):
+                process.wait(timeout=8)
+            self.assertNotIn("pr create", self.gh_args())
+        self.assertEqual(process.wait(timeout=60), 0)
+        self.assertIn("pr create", self.gh_args())
 
     def test_all_reused_publishes_without_ai(self):
         self.build({"moved": {"old": {"save": "Save"}}})
