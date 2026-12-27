@@ -33,6 +33,7 @@ branch="auto/orca-$tag-$(date +%Y%m%d-%H%M%S)-$(printf '%04x%04x' $RANDOM $RANDO
 git checkout -q -b "$branch" origin/main
 mkdir -p pending
 rm -f pending/batch-*.json pending/batch-*.report.md
+rm -f pending/reused.json pending/diff-summary.json pending/unsure.md pending/finish-attempted
 
 python3 scripts/sync_catalog.py diff --en "$EN" --chrome "$CHROME" \
   --out pending/batch.json --batch-size 120 --label "Orca $tag"
@@ -51,4 +52,10 @@ EN=$EN
 CHROME=$CHROME
 EOF
 echo "分支：$branch"
-ls pending/batch-*.json 2>/dev/null | sed 's/^/批次：/' || echo "沒有需要翻譯的字串"
+if ! ls pending/batch-*.json 2>/dev/null | sed 's/^/批次：/'; then
+  if [ -f pending/reused.json ]; then
+    echo "沒有需要 AI 翻譯的字串；沿用的舊譯文仍要用 sync_catalog.py apply 套用"
+  else
+    echo "沒有需要翻譯的字串"
+  fi
+fi

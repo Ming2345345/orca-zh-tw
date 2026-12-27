@@ -6,10 +6,16 @@ import sys
 from pathlib import Path
 
 from catalog_lib import MAX_STRING_LENGTH, flatten, is_protected, PLACEHOLDER, put, read_exempt, read_json, remove, write_json
+from check_glossary import check_pair
+from check_translation import (CONSISTENCY_EXEMPTIONS, RETAINED_ENGLISH, audit, load_rules,
+                               read_consistency_exemptions)
+from glossary_terms import PROTECTED
 
 ROOT = Path(__file__).resolve().parent.parent
 PACK = ROOT / "locales" / "zh-TW.json"
 BASELINE = ROOT / "locales" / "en-baseline.json"
+# diff 寫出的沿用譯文；apply 找到就一併套用，呼叫端不必另外指定。
+REUSED = ROOT / "pending" / "reused.json"
 
 
 def exemptions(en_path, chrome=None):
@@ -50,6 +56,44 @@ def batches(entries, size):
     return result
 
 
+def translation_memory(pack, baseline, exempt):
+    """舊英文 → {舊譯文: [來源 key]}。孤兒 key 也算，改 key 搬家才接得回來。"""
+    memory = {}
+    for key, zh in pack.items():
+        en = baseline.get(key)
+        if isinstance(en, str) and isinstance(zh, str) and zh.strip() and not is_protected(key, exempt):
+            memory.setdefault(en, {}).setdefault(zh, []).append(key)
+    return memory
+
+
+def same_context(key, en, sources, current):
+    """短字串常因語境而譯法不同（Previous：上一頁／先前版本），要有額外證據才沿用。
+
+    超過三個單字的句子、來源 key 已從新版消失（搬家），或 key 尾段相同，任一成立即可。
+    """
+    leaf = key.rpartition(".")[2]
+    return (len(en.split()) > 3 or any(source not in current for source in sources)
+            or any(source.rpartition(".")[2] == leaf for source in sources))
+
+
+def reuse_checker():
+    """回傳 (key, en, zh) → 舊譯文能否原樣沿用到這個 key。"""
+    rules = load_rules()
+    retained = read_json(RETAINED_ENGLISH)
+    exemptions_by_key = read_consistency_exemptions(read_json(CONSISTENCY_EXEMPTIONS))
+
+    def ok(key, en, zh):
+        if len(zh) > MAX_STRING_LENGTH or sorted(PLACEHOLDER.findall(zh)) != sorted(PLACEHOLDER.findall(en)):
+            return False
+        if sorted(PROTECTED.findall(zh)) != sorted(PROTECTED.findall(en)) or check_pair(key, en, zh):
+            return False
+        findings, _ = audit({key: en}, {key: zh}, rules, retained_english=retained,
+                            consistency_exemptions=exemptions_by_key)
+        return not any(rules[rule_id]["severity"] == "error" for _, rule_id in findings)
+
+    return ok
+
+
 def run(args):
     en_tree, pack_tree = read_json(args.en), read_json(PACK)
     en, pack = flatten(en_tree), flatten(pack_tree)
@@ -68,8 +112,9 @@ def run(args):
     baseline = flatten(baseline_tree)
     orphans = [key for key in pack if key not in en and not is_protected(key, exempt)]
     if args.command == "diff":
-        entries = []
+        entries, reused = [], []
         over_limit = 0
+        memory, reusable = translation_memory(pack, baseline, exempt), reuse_checker()
         for key, value in en.items():
             if not isinstance(value, str) or is_protected(key, exempt):
                 continue
@@ -78,20 +123,44 @@ def run(args):
                 continue
             status = "new" if key not in pack else "changed" if baseline.get(key) != value else None
             if status:
-                entries.append(dict(key=key, status=status, en=value,
-                                    previous_en=baseline.get(key) if status == "changed" else None,
-                                    previous_zh=pack.get(key) if status == "changed" else None, zh=""))
+                entry = dict(key=key, status=status, en=value,
+                             previous_en=baseline.get(key) if status == "changed" else None,
+                             previous_zh=pack.get(key) if status == "changed" else None, zh="")
+                known = memory.get(value, {})
+                if len(known) == 1:
+                    (zh, sources), = known.items()
+                    if same_context(key, value, sources, en) and reusable(key, value, zh):
+                        reused.append({**entry, "zh": zh, "reused_from": sorted(sources)[:3]})
+                        continue
+                if known:
+                    # 不能直接沿用（多種舊譯、語境不明或未過檢查）：附上候選讓翻譯者依語境判斷。
+                    entry["candidates"] = sorted(known)
+                entries.append(entry)
         output = Path(args.out)
         for index, batch in enumerate(batches(entries, args.batch_size), 1):
             path = output.with_name(f"{output.stem}-{index:03d}.json") if args.batch_size else output
             write_json(path, dict(en_source=args.label or str(args.en), entries=batch))
-        new = sum(e["status"] == "new" for e in entries)
-        print(f"新增 {new}，變更 {len(entries) - new}，孤兒 {len(orphans)}，"
+        reuse_path = output.with_name("reused.json")
+        if reused:
+            write_json(reuse_path, dict(en_source=args.label or str(args.en), entries=reused))
+        else:
+            reuse_path.unlink(missing_ok=True)
+        total = entries + reused
+        new = sum(e["status"] == "new" for e in total)
+        summary = dict(new=new, changed=len(total) - new, orphans=len(orphans), reused=len(reused))
+        write_json(output.with_name("diff-summary.json"), summary)
+        print(f"新增 {new}，變更 {len(total) - new}，孤兒 {len(orphans)}，"
               f"超過長度上限略過 {over_limit}")
+        if reused:
+            print(f"沿用舊譯文 {len(reused)} 條（{reuse_path.name}，apply 會自動套用），"
+                  f"需要翻譯 {len(entries)} 條")
         return
     original_pack, original_baseline = copy.deepcopy(pack_tree), copy.deepcopy(baseline_tree)
-    applied, skipped = 0, 0
-    for filename in args.inputs:
+    applied, skipped, reused = 0, 0, 0
+    inputs = list(args.inputs)
+    if REUSED.is_file() and REUSED.resolve() not in {Path(name).resolve() for name in inputs}:
+        inputs.insert(0, str(REUSED))
+    for filename in inputs:
         document = read_json(filename)
         for entry in document["entries"]:
             key = entry.get("key") if isinstance(entry, dict) else None
@@ -119,6 +188,7 @@ def run(args):
                 else:
                     pack_tree, baseline_tree = new_pack, new_baseline
                     applied += 1
+                    reused += "reused_from" in entry
             if reason:
                 skipped += 1
                 print(f"略過 {key}：{reason}")
@@ -137,6 +207,8 @@ def run(args):
     if baseline_tree != original_baseline:
         write_json(BASELINE, baseline_tree)
     print(f"已套用 {applied}，略過 {skipped}，清除孤兒 {len(pruned)}")
+    if reused:
+        print(f"其中沿用舊譯文 {reused}")
     if protected_pruned:
         print(f"清除保護文案 {len(protected_pruned)}")
 

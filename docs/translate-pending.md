@@ -47,6 +47,27 @@ python3 scripts/validate.py "$EN" \
 
 交付報告應記錄批次路徑、完成與未完成條目數、檢查結果，並在最後列出「待確認」（沒有則寫「無」）。全包檢查若發現其他批次的既有問題，記錄 key 及規則並回報，不要擅自擴大修改範圍。
 
+## 翻譯記憶
+
+`sync_catalog.py diff` 會比對舊版基準。新增或變更條目的英文和某條舊英文完全相同、舊譯文只有一種、且通過術語與佔位符檢查時，直接沿用，寫進 `pending/reused.json`，不放進批次。為了避免短字串套錯語境（例如 `Previous` 是「上一頁」還是「先前版本」），另外要符合下列任一項：
+
+- 英文超過三個單字
+- 來源 key 已從新版消失（搬家）
+- key 的最後一段相同
+
+其餘情況照舊交給 AI；有舊譯文可參考時，批次條目會附 `candidates`。
+
+`apply` 會自動套用 `pending/reused.json`，不必加 `--in`。要修改沿用的譯文，改這個檔案的 `zh` 後重跑 `apply`。
+
+## 開工與收尾腳本
+
+```bash
+./scripts/start_update.sh                             # 檢查、建分支、產生批次
+python3 scripts/finish_update.py --model <翻譯模型>   # 套用、檢查、版本號、commit、push、開 PR
+```
+
+沒有條目需要 AI 時，`start_update.sh` 會自己收尾。不確定的譯法寫在 `pending/unsure.md`。檢查第一次沒過時不發布，修正後重跑；第二次仍沒過就開 draft PR。沿用清單會附在 PR 描述，放不下的部分另外留言。
+
 ## 審查關卡
 
 `apply` 與全包檢查通過後，**開 PR 之前**必須交給另一位 agent 審查，流程見 `docs/review-pending.md`。翻譯 agent 不得審查自己翻的批次。審查報告要放進 PR 描述。

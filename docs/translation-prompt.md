@@ -1,6 +1,6 @@
 # Orca 繁體中文（台灣）翻譯提示詞
 
-依每條的 key 與英文原文，翻成自然、簡潔的台灣介面用語。`changed` 條目從既有譯文出發，依新英文修正語意。遇到歧義時查相鄰條目或該 key 的介面用途。以下是 `docs/zh-TW-glossary.md` 的常用規則。
+依每條的 key 與英文原文，翻成自然、簡潔的台灣介面用語。`changed` 條目從既有譯文出發，依新英文修正語意。條目有 `candidates` 時，那是同一英文在別處的舊譯文：語境相符就照用，不符就重翻。遇到歧義時查相鄰條目或該 key 的介面用途。以下是 `docs/zh-TW-glossary.md` 的常用規則。
 
 - 一般介面用語用中文：Settings＝設定、workspace＝工作區、terminal＝終端機、host＝主機、project＝專案、file＝檔案、folder＝資料夾、path＝路徑、command＝指令、link＝連結、tab＝分頁、pane＝窗格、browser＝瀏覽器、remote＝遠端、local＝本機、server＝伺服器、account＝帳號、review＝審查、provider＝供應商、automation＝自動化。
 - keyboard shortcut、shortcut key、keybinding 等明指按鍵組合時用「快速鍵」；單獨的 shortcut 用「捷徑」。若原文只寫 shortcut，但介面情境指向按鍵組合，列入「待確認」，由維護者逐條決定。禁用「快捷鍵」。
